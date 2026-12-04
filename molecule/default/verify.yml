@@ -7,13 +7,32 @@
   tasks:
     - name: Install a test package
       block:
-        - name: Add apt repository packages-microsoft-com-yumrepos-azure-cli
-          ansible.builtin.apt_repository:
-            repo:
-              "deb [arch=amd64] https://packages.microsoft.com/repos/azure-cli/ {{
-              ansible_facts['distribution_release'] }} main"
-            filename: "package-microsoft-com-repos-azure-cli"
+        - name: Install python3-debian
+          ansible.builtin.apt:
+            name: python3-debian
             state: present
+
+        - name: Remove legacy Azure CLI APT source
+          ansible.builtin.file:
+            path: /etc/apt/sources.list.d/package-microsoft-com-repos-azure-cli.list
+            state: absent
+
+        - name: Add Azure CLI APT repository
+          ansible.builtin.deb822_repository:
+            name: package-microsoft-com-repos-azure-cli
+            types: deb
+            uris: https://packages.microsoft.com/repos/azure-cli/
+            suites: "{{ ansible_facts['distribution_release'] }}"
+            components: main
+            architectures: amd64
+            signed_by: /etc/apt/trusted.gpg.d/microsoft.asc
+            state: present
+          register: microsoft_repository_keys_azure_cli_repository
+
+        - name: Update APT cache for Azure CLI  # noqa: no-handler
+          ansible.builtin.apt:
+            update_cache: true
+          when: microsoft_repository_keys_azure_cli_repository is changed
 
         - name: Install azure-cli
           ansible.builtin.package:
